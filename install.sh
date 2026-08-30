@@ -37,7 +37,6 @@ check_xcode_clt() {
         info "Prompting for installation. Please click 'Install' in the popup..."
         xcode-select --install >/dev/null 2>&1
         
-        # Wait for the user to finish the GUI installation
         info "Waiting for Xcode Command Line Tools to finish installing..."
         info "(If you cancelled the popup, press Ctrl+C and run this script again)"
         
@@ -68,7 +67,6 @@ install_xbypasser() {
         return 1
     fi
 
-    # Check if the file actually downloaded correctly
     if [ ! -s "$TMP_FILE" ]; then
         error "Downloaded file is empty or missing."
         rm -f "$TMP_FILE"
@@ -78,14 +76,12 @@ install_xbypasser() {
     info "Making executable..."
     chmod +x "$TMP_FILE"
 
-    # Ensure destination directory exists
     if [ ! -d "$DEST_DIR" ]; then
         info "Creating $DEST_DIR..."
         sudo mkdir -p "$DEST_DIR"
     fi
 
     info "Installing to $DEST_FILE..."
-    # Move to /usr/local/bin (requires sudo if not owned by user)
     if [ -w "$DEST_DIR" ]; then
         mv "$TMP_FILE" "$DEST_FILE"
     else
@@ -124,7 +120,9 @@ main() {
         echo "1) Install / Update xbypasser"
         echo "2) Uninstall xbypasser"
         echo "3) Exit"
-        read -p "Select an option [1-3]: " choice
+        
+        # The < /dev/tty is REQUIRED when piping curl into bash
+        read -p "Select an option [1-3]: " choice < /dev/tty
         
         case $choice in
             1)
