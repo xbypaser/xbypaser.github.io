@@ -56,9 +56,23 @@ check_xcode_clt() {
 # Install logic
 install_xbypasser() {
     URL="https://raw.githubusercontent.com/xbypaser/xbypasser/refs/heads/main/main.py"
-    DEST_DIR="/usr/local/bin"
-    DEST_FILE="$DEST_DIR/xbypasser"
     TMP_FILE=$(mktemp)
+
+    echo -e "${BOLD}Where do you want to install?${NC}"
+    echo "1) System-wide (/usr/local/bin) [Requires sudo]"
+    echo "2) Current User only (~/.local/bin) [No sudo]"
+    read -p "Select an option [1-2]: " path_choice < /dev/tty
+    
+    if [ "$path_choice" == "2" ]; then
+        DEST_DIR="$HOME/.local/bin"
+        REQUIRE_SUDO=false
+    else
+        DEST_DIR="/usr/local/bin"
+        REQUIRE_SUDO=true
+        if [ "$path_choice" != "1" ]; then
+            warn "Invalid choice. Defaulting to System-wide."
+        fi
+    fi
 
     info "Fetching latest xbypasser from GitHub..."
     
@@ -81,18 +95,56 @@ install_xbypasser() {
     info "Making executable..."
     chmod +x "$TMP_FILE"
 
+    # Create directory if it doesn't exist
     if [ ! -d "$DEST_DIR" ]; then
         info "Creating $DEST_DIR..."
-        sudo mkdir -p "$DEST_DIR"
+        if [ "$REQUIRE_SUDO" = true ]; then
+            sudo mkdir -p "$DEST_DIR"
+        else
+            mkdir -p "$DEST_DIR"
+        fi
     fi
 
-    info "Installing to $DEST_FILE..."
-    if [ -w "$DEST_DIR" ]; then
-        mv "$TMP_FILE" "$DEST_FILE"
+    info "Installing to $DEST_DIR/xbypasser..."
+    if [ "$REQUIRE_SUDO" = true ]; then
+        if [ -w "$DEST_DIR" ]; then
+            mv "$TMP_FILE" "$DEST_DIR/xbypasser"
+        else
+            warn "Administrator privileges required to write to $DEST_DIR"
+            sudo mv "$TMP_FILE" "$DEST_DIR/xbypasser"
+            sudo chmod +x "$DEST_DIR/xbypasser"
+        fi
     else
-        warn "Administrator privileges required to write to $DEST_DIR"
-        sudo mv "$TMP_FILE" "$DEST_FILE"
-        sudo chmod +x "$DEST_FILE"
+        mv "$TMP_FILE" "$DEST_DIR/xbypasser"
+        
+        # Check if ~/.local/bin is in PATH, if not, add it to shell profiles
+        case ":$PATH:" in
+            *":$DEST_DIR:"*)
+                # Already in PATH
+                ;;
+            *)
+                warn "$DEST_DIR is not in your PATH."
+                info "Adding $DEST_DIR to your shell configuration..."
+                
+                # Add to .zshrc (default on macOS)
+                if [ -f "$HOME/.zshrc" ]; then
+                    echo '' >> "$HOME/.zshrc"
+                    echo '# Add ~/.local/bin to PATH' >> "$HOME/.zshrc"
+                    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
+                fi
+                
+                # Add to .bash_profile (just in case they use bash)
+                if [ -f "$HOME/.bash_profile" ]; then
+                    echo '' >> "$HOME/.bash_profile"
+                    echo '# Add ~/.local/bin to PATH' >> "$HOME/.bash_profile"
+                    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bash_profile"
+                fi
+                
+                # Export for current session
+                export PATH="$DEST_DIR:$PATH"
+                success "PATH updated. (You may need to restart your terminal or run 'source ~/.zshrc' for it to take effect everywhere)."
+                ;;
+        esac
     fi
 
     success "xbypasser has been installed successfully!"
@@ -101,18 +153,33 @@ install_xbypasser() {
 
 # Uninstall logic
 uninstall_xbypasser() {
-    DEST_FILE="/usr/local/bin/xbypasser"
+    info "Searching for existing installations..."
+    FOUND=false
     
-    if [ -f "$DEST_FILE" ]; then
-        info "Removing xbypasser..."
+    # Check system-wide
+    if [ -f "/usr/local/bin/xbypasser" ]; then
+        info "Found installation in /usr/local/bin. Removing..."
         if [ -w "/usr/local/bin" ]; then
-            rm -f "$DEST_FILE"
+            rm -f "/usr/local/bin/xbypasser"
         else
-            sudo rm -f "$DEST_FILE"
+            sudo rm -f "/usr/local/bin/xbypasser"
         fi
-        success "xbypasser has been uninstalled successfully."
+        success "Removed from /usr/local/bin."
+        FOUND=true
+    fi
+    
+    # Check user local
+    if [ -f "$HOME/.local/bin/xbypasser" ]; then
+        info "Found installation in $HOME/.local/bin. Removing..."
+        rm -f "$HOME/.local/bin/xbypasser"
+        success "Removed from $HOME/.local/bin."
+        FOUND=true
+    fi
+    
+    if [ "$FOUND" = false ]; then
+        warn "xbypasser is not installed in /usr/local/bin or ~/.local/bin."
     else
-        warn "xbypasser is not installed in /usr/local/bin."
+        echo -e "${BOLD}Uninstallation complete.${NC}"
     fi
 }
 
